@@ -75,6 +75,20 @@ def get_photos_root(config: Dict[str, Any]) -> Path:
         raise ValueError("Config missing 'photos_root_original' setting.")
 
 
+def get_thumbnails_root(config: Dict[str, Any]) -> Path:
+    """
+    Get the thumbnails root directory from config.
+    Defaults to ~/.home_media/thumbnails if not set.
+    """
+    if root_str := config.get("thumbnails_root"):
+        path = Path(root_str)
+    else:
+        path = Path.home() / ".home_media" / "thumbnails"
+    
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
 def get_db_config(config: Dict[str, Any]) -> Dict[str, Any]:
     """
     Get the database configuration from config.
