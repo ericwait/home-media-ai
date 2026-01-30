@@ -8,6 +8,8 @@ dependencies:
   - pillow
   - exifread
   - pyyaml
+  - rawpy
+  - imageio
   
   # Server Framework
   - fastapi
