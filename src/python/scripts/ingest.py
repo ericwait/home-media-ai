@@ -171,6 +171,18 @@ async def main():
     images = group_files_to_images(files, photos_root)
     logger.info(f"Grouped into {len(images)} images.")
 
+    # Filter out "orphan" groups (e.g. solitary XMP files)
+    valid_images = []
+    for img in images:
+        has_viewable = any(f.format.is_image for f in img.files)
+        if has_viewable:
+            valid_images.append(img)
+        else:
+            logger.warning(f"Skipping orphan group: {img.base_name} (Files: {[f.filename for f in img.files]})")
+    
+    images = valid_images
+    logger.info(f"Proceeding with {len(images)} valid images (filtered orphans).")
+
     # Optional Metadata Extraction
     if args.extract_exif:
         logger.info("Extracting EXIF metadata...")
