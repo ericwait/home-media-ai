@@ -12,7 +12,7 @@ from pydantic import BaseModel
 
 from home_media.config import load_config, get_db_config, get_photos_root, get_thumbnails_root
 from home_media.db.models import ImageModel, ImageFileModel, FileRole
-from home_media.scanner.directory import _collect_files
+from home_media.scanner.directory import _collect_files, filter_orphan_images
 from home_media.scanner.grouper import group_files_to_images
 from home_media.imaging import generate_thumbnail
 
@@ -70,15 +70,15 @@ async def scan_orphans():
         files = _collect_files(photos_root, recursive=True, include_sidecars=True)
         images = group_files_to_images(files, photos_root)
 
-        orphans = []
-        for img in images:
-            has_viewable = any(f.format.is_image for f in img.files)
-            if not has_viewable:
-                orphans.append({
-                    "base_name": img.base_name,
-                    "subdirectory": img.subdirectory,
-                    "files": [str(f.file_path) for f in img.files]
-                })
+        _, orphan_images = filter_orphan_images(images)
+        orphans = [
+            {
+                "base_name": img.base_name,
+                "subdirectory": img.subdirectory,
+                "files": [str(f.file_path) for f in img.files],
+            }
+            for img in orphan_images
+        ]
         return {"orphans": orphans, "count": len(orphans)}
     except Exception as e:
         logger.error(f"Error scanning for orphans: {e}")

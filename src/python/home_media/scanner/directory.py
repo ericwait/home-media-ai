@@ -195,6 +195,34 @@ def image_files_to_dataframe(files: Union[List[Image], List[ImageFile]]) -> pd.D
     return pd.DataFrame(data)
 
 
+def filter_orphan_images(images: List[Image]) -> tuple[List[Image], List[Image]]:
+    """
+    Separate images into valid images and orphan groups.
+
+    An orphan group is one where no file has a viewable image format (e.g. a
+    lone XMP sidecar with no corresponding JPEG or RAW).
+
+    Args:
+        images: List of Image objects to inspect
+
+    Returns:
+        Tuple of (valid_images, orphan_images) where:
+        - valid_images: Images that contain at least one viewable file
+        - orphan_images: Images with only non-viewable files (e.g. sidecars only)
+    """
+    valid_images = []
+    orphan_images = []
+
+    for img in images:
+        has_viewable = any(f.format.is_image for f in img.files)
+        if has_viewable:
+            valid_images.append(img)
+        else:
+            orphan_images.append(img)
+
+    return valid_images, orphan_images
+
+
 def list_subdirectories(directory: Path, recursive: bool = False) -> List[Path]:
     """
     List all subdirectories in a directory.

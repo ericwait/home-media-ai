@@ -7,6 +7,7 @@ import pytest
 
 from home_media.scanner.directory import (
     count_files_in_directory,
+    filter_orphan_images,
     image_files_to_dataframe,
     images_to_dataframe,
     list_subdirectories,
@@ -313,3 +314,92 @@ class TestScanDirectoryIntegration:
         assert files_df.iloc[0]["width"] == 1920
         assert files_df.iloc[0]["height"] == 1080
         assert pd.notna(files_df.iloc[0]["file_hash"])
+
+
+class TestFilterOrphanImages:
+    """Tests for filter_orphan_images() function."""
+
+    def _make_image_with_files(self, tmp_path: Path, base: str, extensions: list[str]):
+        """Helper: build an Image object containing files with the given extensions."""
+        from home_media.scanner.directory import _collect_files
+        from home_media.scanner.grouper import group_files_to_images
+
+        for ext in extensions:
+            path = tmp_path / f"{base}{ext}"
+            path.write_bytes(b"fake")
+
+        files = _collect_files(tmp_path, include_sidecars=True)
+        images = group_files_to_images(files, tmp_path)
+        return images
+
+    @pytest.mark.unit
+    def test_jpeg_only_is_valid(self, tmp_path):
+        """A group with a JPEG file should not be an orphan."""
+        images = self._make_image_with_files(tmp_path, "IMG_001", [".jpg"])
+        valid, orphans = filter_orphan_images(images)
+        assert len(valid) == 1
+        assert len(orphans) == 0
+
+    @pytest.mark.unit
+    def test_xmp_only_is_orphan(self, tmp_path):
+        """A group containing only an XMP sidecar should be an orphan."""
+        images = self._make_image_with_files(tmp_path, "IMG_002", [".xmp"])
+        valid, orphans = filter_orphan_images(images)
+        assert len(valid) == 0
+        assert len(orphans) == 1
+
+    @pytest.mark.unit
+    def test_jpeg_and_xmp_is_valid(self, tmp_path):
+        """A group with a JPEG plus an XMP sidecar should not be an orphan."""
+        images = self._make_image_with_files(tmp_path, "IMG_003", [".jpg", ".xmp"])
+        valid, orphans = filter_orphan_images(images)
+        assert len(valid) == 1
+        assert len(orphans) == 0
+
+    @pytest.mark.unit
+    def test_raw_only_is_valid(self, tmp_path):
+        """A group with only a RAW file should not be an orphan."""
+        images = self._make_image_with_files(tmp_path, "IMG_004", [".CR2"])
+        valid, orphans = filter_orphan_images(images)
+        assert len(valid) == 1
+        assert len(orphans) == 0
+
+    @pytest.mark.unit
+    def test_mixed_valid_and_orphan_groups(self, tmp_path):
+        """Filter should correctly split a mix of valid and orphan groups."""
+        subdir_a = tmp_path / "a"
+        subdir_a.mkdir()
+        subdir_b = tmp_path / "b"
+        subdir_b.mkdir()
+
+        # valid: JPEG
+        (subdir_a / "VALID.jpg").write_bytes(b"fake")
+        # orphan: XMP only
+        (subdir_b / "ORPHAN.xmp").write_bytes(b"fake")
+
+        from home_media.scanner.directory import _collect_files
+        from home_media.scanner.grouper import group_files_to_images
+
+        files = _collect_files(tmp_path, recursive=True, include_sidecars=True)
+        images = group_files_to_images(files, tmp_path)
+
+        valid, orphans = filter_orphan_images(images)
+        assert len(valid) == 1
+        assert len(orphans) == 1
+        assert valid[0].base_name == "VALID"
+        assert orphans[0].base_name == "ORPHAN"
+
+    @pytest.mark.unit
+    def test_empty_list_returns_two_empty_lists(self):
+        """Passing an empty list should return two empty lists."""
+        valid, orphans = filter_orphan_images([])
+        assert valid == []
+        assert orphans == []
+
+    @pytest.mark.unit
+    def test_return_types_are_lists(self, tmp_path):
+        """Return values must always be plain Python lists."""
+        images = self._make_image_with_files(tmp_path, "IMG_005", [".jpg"])
+        valid, orphans = filter_orphan_images(images)
+        assert isinstance(valid, list)
+        assert isinstance(orphans, list)
