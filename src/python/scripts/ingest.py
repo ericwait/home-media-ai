@@ -20,7 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from home_media.config import load_config, get_photos_root, get_db_config
-from home_media.scanner.directory import _collect_files
+from home_media.scanner.directory import _collect_files, filter_orphan_images
 from home_media.scanner.grouper import group_files_to_images
 from home_media.models.image import Image as DomainImage
 from home_media.db.models import ImageModel, ImageFileModel, FileFormat, FileRole
@@ -172,16 +172,10 @@ async def main():
     logger.info(f"Grouped into {len(images)} images.")
 
     # Filter out "orphan" groups (e.g. solitary XMP files)
-    valid_images = []
-    for img in images:
-        has_viewable = any(f.format.is_image for f in img.files)
-        if has_viewable:
-            valid_images.append(img)
-        else:
-            logger.warning(f"Skipping orphan group: {img.base_name} (Files: {[f.filename for f in img.files]})")
-    
-    images = valid_images
-    logger.info(f"Proceeding with {len(images)} valid images (filtered orphans).")
+    images, orphans = filter_orphan_images(images)
+    for orphan in orphans:
+        logger.warning(f"Skipping orphan group: {orphan.base_name} (Files: {[f.filename for f in orphan.files]})")
+    logger.info(f"Proceeding with {len(images)} valid images (filtered {len(orphans)} orphans).")
 
     # Optional Metadata Extraction
     if args.extract_exif:
